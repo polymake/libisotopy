@@ -159,8 +159,11 @@ struct Graph {
    *
    * Must be called after initialize(). Classifies triangle edges as same-sign
    * (component edges) or different-sign (adjacency edges) across all quadrants.
+   * The triangulation need not be unimodular. Lattice points that are not
+   * vertices are ignored together with their signs.
    *
    * @param triangles The list of triangles, each represented as three vertex indices.
+   * @throws std::invalid_argument if a triangle is degenerate or the doubled areas do not sum to delta^2.
    */
   void process_triangles(const vector<Triangle>& triangles);
 
@@ -198,6 +201,7 @@ struct Graph {
    * @param degree defines the degree of the patchwork
    * @param sign_vector The sign vector with a boolean value for each vertex.
    * @param triangles The list of triangles, each represented as three vertex indices.
+   *        Any lattice triangulation is accepted, see process_triangles().
    */
   Graph(int degree, const vector<bool>& sign_vector, const vector<Triangle>& triangles);
 

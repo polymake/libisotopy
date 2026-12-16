@@ -1,6 +1,7 @@
 #include "catch.hpp"
 #include "node.hpp"
 #include "isotopy_graph.h"
+#include "nonunimodular.h"
 #include <vector>
 #include <set>
 #include <array>
@@ -148,6 +149,25 @@ TEST_CASE("Batch Tests: isotopy_tests.yaml", "[isotopy_graph][batch]") {
         CHECK(graph.odd_regions() == expected_n);
         if (expected_viro != "UNKNOWN") {
             CHECK(graph.viro_notation() == expected_viro);
+        }
+    }
+
+    if (3 * delta <= MAX_DELTA) {
+        std::vector<Isotopy::Triangle> triangles_vec;
+        for (const auto& t : triangulation_set) {
+            std::vector<int> tv(t.begin(), t.end());
+            triangles_vec.push_back({tv[0], tv[1], tv[2]});
+        }
+        for (bool fill : {false, true}) {
+            auto [scaled, scaled_signs, scaled_triangles] = scale_patchwork(delta, 3, signs_vec, triangles_vec, fill);
+            Isotopy::Graph graph(scaled, scaled_signs, scaled_triangles);
+            graph.isotopy_type();
+            INFO(case_id << " scaled by 3, fill=" << fill);
+            CHECK(graph.even_regions() == expected_p);
+            CHECK(graph.odd_regions() == expected_n);
+            if (expected_viro != "UNKNOWN") {
+                CHECK(graph.viro_notation() == expected_viro);
+            }
         }
     }
   }

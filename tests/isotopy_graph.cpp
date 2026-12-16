@@ -1,8 +1,12 @@
 #define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 #include "isotopy_graph.h"
+#include "nonunimodular.h"
 #include <vector>
 #include <set>
+#include <map>
+#include <optional>
+#include <algorithm>
 #include <array>
 
 #include <fstream>
@@ -1003,4 +1007,238 @@ TEST_CASE("isotopy_type - throws when no isotopy root exists", "[isotopy][valida
     g.process_edges({});
     REQUIRE_THROWS_AS(g.isotopy_type(), std::runtime_error);
   }
+}
+
+namespace {
+
+struct IsotopyResult {
+  std::string viro;
+  int even;
+  int odd;
+  bool operator==(const IsotopyResult&) const = default;
+};
+
+std::ostream& operator<<(std::ostream& os, const IsotopyResult& r) {
+  return os << r.viro << " even=" << r.even << " odd=" << r.odd;
+}
+
+template <class Input>
+IsotopyResult isotopy_of(int delta, const std::vector<bool>& signs, const Input& input) {
+  Isotopy::Graph g(delta, signs, input);
+  g.isotopy_type();
+  return {g.viro_notation(), g.even_regions(), g.odd_regions()};
+}
+
+std::vector<bool> flip_unused(const std::vector<bool>& signs, const std::vector<Isotopy::Triangle>& triangles) {
+  std::vector<bool> used(signs.size(), false);
+  for (const auto& t : triangles)
+    for (int v : t) used[static_cast<size_t>(v)] = true;
+  auto flipped = signs;
+  for (size_t i = 0; i < flipped.size(); ++i)
+    if (!used[i]) flipped[i] = !flipped[i];
+  return flipped;
+}
+
+struct NonUnimodularExample {
+  std::string name;
+  int delta;
+  std::vector<bool> signs;
+  std::vector<Isotopy::Triangle> triangles;
+  IsotopyResult expected;
+};
+
+std::vector<NonUnimodularExample> nonunimodular_examples() {
+  return {
+    {"delta 2, one triangle, negative origin", 2, {0,1,1,1,1,1}, {{0,2,5}}, {"<1>", 1, 0}},
+    {"delta 2, one triangle, all positive", 2, {1,1,1,1,1,1}, {{0,2,5}}, {"<>", 0, 0}},
+    {"delta 3, one triangle, all positive", 3, std::vector<bool>(10, true), {{0,3,9}}, {"<J>", 1, 0}},
+    {"delta 2, axis and hypotenuse midpoints unused", 2, {1,0,1,1,1,1}, {{0,5,1},{1,5,2}}, {"<1>", 1, 0}},
+  };
+}
+
+}  // namespace
+
+TEST_CASE("Non-unimodular: hand-checked examples", "[isotopy][nonunimodular]") {
+  for (const auto& ex : nonunimodular_examples()) {
+    INFO(ex.name);
+    REQUIRE(isotopy_of(ex.delta, ex.signs, ex.triangles) == ex.expected);
+    REQUIRE(isotopy_of(ex.delta, ex.signs, Isotopy::triangles_to_edges(ex.triangles)) == ex.expected);
+  }
+}
+
+TEST_CASE("Non-unimodular: signs of unused lattice points are ignored", "[isotopy][nonunimodular]") {
+  for (const auto& ex : nonunimodular_examples()) {
+    INFO(ex.name);
+    auto flipped = flip_unused(ex.signs, ex.triangles);
+    REQUIRE(flipped != ex.signs);
+    REQUIRE(isotopy_of(ex.delta, flipped, ex.triangles) == ex.expected);
+  }
+}
+
+TEST_CASE("Non-unimodular: scaling by an odd factor preserves the isotopy type", "[isotopy][nonunimodular]") {
+  std::mt19937 rng(20261204);
+  std::bernoulli_distribution coin(0.5);
+  std::srand(20261204u);
+
+  for (int k : {3, 5}) {
+    for (int d = 1; k * d <= MAX_DELTA; ++d) {
+      for (int trial = 0; trial < 100; ++trial) {
+        auto triangles = edges_to_triangles(Utils::get_random_triangulation(d), d);
+        REQUIRE(triangles.size() == static_cast<size_t>(d * d));
+        std::vector<bool> signs(static_cast<size_t>(Isotopy::num_vertices(d)));
+        for (size_t i = 0; i < signs.size(); ++i) signs[i] = coin(rng);
+
+        auto [scaled, scaled_signs, scaled_triangles] = scale_patchwork(d, k, signs, triangles, coin(rng));
+        auto expected = isotopy_of(d, signs, triangles);
+
+        INFO("k=" << k << " d=" << d << " trial=" << trial);
+        REQUIRE(isotopy_of(scaled, scaled_signs, scaled_triangles) == expected);
+        REQUIRE(isotopy_of(scaled, scaled_signs, Isotopy::triangles_to_edges(scaled_triangles)) == expected);
+      }
+    }
+  }
+}
+
+namespace {
+
+struct VertexRemoval {
+  int point;
+  std::vector<int> anchors;
+  bool boundary;
+  std::vector<Isotopy::Triangle> old_faces;
+  std::vector<Isotopy::Triangle> new_faces;
+};
+
+std::vector<VertexRemoval> vertex_removals(int delta, const std::vector<Isotopy::Triangle>& triangles) {
+  auto at = [&](int i) { return Isotopy::idx_to_point(delta, i); };
+  auto cross = [&](int o, int a, int b) {
+    auto [ox, oy] = at(o);
+    auto [ax, ay] = at(a);
+    auto [bx, by] = at(b);
+    return (ax - ox) * (by - oy) - (ay - oy) * (bx - ox);
+  };
+  auto between = [&](int p, int a, int b) {
+    auto [px, py] = at(p);
+    auto [ax, ay] = at(a);
+    auto [bx, by] = at(b);
+    return cross(p, a, b) == 0 && (ax - px) * (bx - px) + (ay - py) * (by - py) < 0;
+  };
+  std::vector<VertexRemoval> removals;
+  for (int p = 0; p < Isotopy::num_vertices(delta); ++p) {
+    auto [x, y] = at(p);
+    const bool boundary = x == 0 || y == 0 || x + y == delta;
+    if ((x == 0 && y == 0) || (x == delta && y == 0) || (x == 0 && y == delta)) continue;
+    std::vector<Isotopy::Triangle> star;
+    std::set<int> link;
+    for (const auto& t : triangles) {
+      if (std::find(t.begin(), t.end(), p) == t.end()) continue;
+      star.push_back(t);
+      for (int v : t)
+        if (v != p) link.insert(v);
+    }
+    const std::vector<int> l(link.begin(), link.end());
+    if (!boundary && star.size() == 3) {
+      removals.push_back({p, l, false, star, {{l[0], l[1], l[2]}}});
+    } else if (boundary && star.size() == 2 && l.size() == 3) {
+      for (int i = 0; i < 3; ++i)
+        if (between(p, l[i], l[(i + 1) % 3]))
+          removals.push_back({p, {l[i], l[(i + 1) % 3]}, true, star, {{l[0], l[1], l[2]}}});
+    } else if (!boundary && star.size() == 4 && l.size() == 4) {
+      for (int i = 0; i < 4; ++i)
+        for (int j = i + 1; j < 4; ++j) {
+          if (!between(p, l[i], l[j])) continue;
+          std::vector<int> others;
+          for (int v : l)
+            if (v != l[i] && v != l[j]) others.push_back(v);
+          removals.push_back({p, {l[i], l[j]}, false, star, {{l[i], l[j], others[0]}, {l[i], l[j], others[1]}}});
+        }
+    }
+  }
+  return removals;
+}
+
+std::optional<bool> refining_sign(int delta, const VertexRemoval& r, const std::vector<bool>& signs) {
+  auto mirrored = [&](int v, int quadrant) {
+    auto [x, y] = Isotopy::idx_to_point(delta, v);
+    const int parity = quadrant == 0 ? 0 : quadrant == 1 ? x : quadrant == 2 ? y : x + y;
+    return signs[static_cast<size_t>(v)] != (parity % 2 == 1);
+  };
+  for (bool s : {false, true}) {
+    bool consistent = true;
+    for (int quadrant = 0; quadrant < 4 && consistent; ++quadrant) {
+      auto [x, y] = Isotopy::idx_to_point(delta, r.point);
+      const int parity = quadrant == 0 ? 0 : quadrant == 1 ? x : quadrant == 2 ? y : x + y;
+      const bool sp = s != (parity % 2 == 1);
+      consistent = std::any_of(r.anchors.begin(), r.anchors.end(), [&](int v) { return mirrored(v, quadrant) == sp; });
+    }
+    if (consistent) return s;
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+TEST_CASE("Non-unimodular: removing a vertex by a (3,1), (4,2) or (2,1) flip keeps the isotopy type", "[isotopy][nonunimodular]") {
+  std::mt19937 rng(20261216);
+  std::bernoulli_distribution coin(0.5);
+  std::srand(20261216u);
+  std::map<std::string, int> seen;
+
+  for (int delta = 2; delta <= MAX_DELTA; ++delta) {
+    for (int trial = 0; trial < 4; ++trial) {
+      auto triangles = edges_to_triangles(Utils::get_random_triangulation(delta), delta);
+      std::vector<bool> signs(static_cast<size_t>(Isotopy::num_vertices(delta)));
+      for (size_t i = 0; i < signs.size(); ++i) signs[i] = coin(rng);
+
+      for (int step = 0; step < delta * delta; ++step) {
+        auto removals = vertex_removals(delta, triangles);
+        if (removals.empty()) break;
+        const auto r = removals[std::uniform_int_distribution<size_t>(0, removals.size() - 1)(rng)];
+        auto [x, y] = Isotopy::idx_to_point(delta, r.point);
+        const std::string kind = "(" + std::to_string(r.old_faces.size()) + "," + std::to_string(r.new_faces.size()) + ")" +
+                                 (!r.boundary ? "" : x + y == delta ? " hypotenuse" : " axis") +
+                                 (delta % 2 ? " odd" : " even");
+        const auto sign = refining_sign(delta, r, signs);
+        ++seen[kind + (sign ? "" : " unrefinable")];
+
+        if (sign) signs[static_cast<size_t>(r.point)] = *sign;
+        const auto before = isotopy_of(delta, signs, triangles);
+        std::vector<Isotopy::Triangle> reduced;
+        for (const auto& t : triangles)
+          if (std::find(r.old_faces.begin(), r.old_faces.end(), t) == r.old_faces.end()) reduced.push_back(t);
+        reduced.insert(reduced.end(), r.new_faces.begin(), r.new_faces.end());
+        REQUIRE(reduced.size() + r.old_faces.size() == triangles.size() + r.new_faces.size());
+
+        INFO("delta=" << delta << " trial=" << trial << " step=" << step << " " << kind << " at (" << x << "," << y << ")");
+        const auto after = isotopy_of(delta, signs, reduced);
+        if (sign) REQUIRE(after == before);
+        REQUIRE(isotopy_of(delta, signs, Isotopy::triangles_to_edges(reduced)) == after);
+        signs[static_cast<size_t>(r.point)] = !signs[static_cast<size_t>(r.point)];
+        REQUIRE(isotopy_of(delta, signs, reduced) == after);
+        triangles = reduced;
+      }
+    }
+  }
+
+  for (const std::string kind : {"(3,1)", "(4,2)", "(2,1) axis", "(2,1) hypotenuse"})
+    for (const std::string parity : {" even", " odd"})
+      for (const std::string refinable : {"", " unrefinable"}) {
+        INFO(kind + parity + refinable << " occurred " << seen[kind + parity + refinable] << " times");
+        CHECK(seen[kind + parity + refinable] > 0);
+      }
+}
+
+TEST_CASE("Non-unimodular: degenerate triangle is rejected", "[isotopy][nonunimodular][validation]") {
+  int delta = 2;
+  std::vector<bool> sign(Isotopy::num_vertices(delta), true);
+  std::vector<Isotopy::Triangle> triangles = {{0, 2, 5}, {0, 1, 2}};
+  REQUIRE_THROWS_AS(Isotopy::Graph(delta, sign, triangles), std::invalid_argument);
+}
+
+TEST_CASE("Non-unimodular: area excess is rejected", "[isotopy][nonunimodular][validation]") {
+  int delta = 8;
+  std::vector<bool> sign(Isotopy::num_vertices(delta), true);
+  auto triangles = reference_triangulation_d8();
+  triangles.push_back(triangles.front());
+  REQUIRE_THROWS_AS(Isotopy::Graph(delta, sign, triangles), std::invalid_argument);
 }

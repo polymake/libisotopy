@@ -4,8 +4,8 @@
 
 A C++ shared library that computes the **real scheme** (ambient isotopy type in
 $\mathbb{RP}^2$) of a **T-curve** given by Viro's combinatorial patchworking: a
-unimodular triangulation of $d\cdot\Delta_2$ together with a sign distribution
-on its lattice points.
+triangulation of $d\cdot\Delta_2$, unimodular or not, together with a sign
+distribution on its vertices.
 
 The algorithm runs in near-quadratic time in the degree $d$ via union-find on
 the reflected signed triangulation, region-adjacency-graph traversal, and

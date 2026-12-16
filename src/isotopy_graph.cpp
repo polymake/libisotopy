@@ -27,6 +27,7 @@
 #include <stdexcept>
 #include <string>
 #include <cctype>
+#include <cstdlib>
 #include <mutex>
 #include <numeric>
 #include <tuple>
@@ -144,10 +145,25 @@ void Graph::initialize(const vector<bool>& sign_vector) {
   std::fill(rank.begin(), rank.begin() + ntotalverts, 0);  // Zero-initialize rank for used portion only
 }
 
+static const vector<pair<int,int>>& get_coord_table(int delta);
+
 void Graph::process_triangles(const vector<Triangle>& triangles) {
-  if (triangles.size() != static_cast<size_t>(ntriangles)) {
-    throw std::invalid_argument("triangulation has " + std::to_string(triangles.size()) +
-                                " triangles, expected " + std::to_string(ntriangles) +
+  const auto& coords = get_coord_table(delta);
+  int area = 0;
+  for (const auto& [v0, v1, v2] : triangles) {
+    auto [x0, y0] = coords[v0];
+    auto [x1, y1] = coords[v1];
+    auto [x2, y2] = coords[v2];
+    int det = std::abs((x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0));
+    if (det == 0) {
+      throw std::invalid_argument("degenerate triangle {" + std::to_string(v0) + "," +
+                                  std::to_string(v1) + "," + std::to_string(v2) + "}");
+    }
+    area += det;
+  }
+  if (area != delta * delta) {
+    throw std::invalid_argument("triangulation has doubled area " + std::to_string(area) +
+                                ", expected " + std::to_string(delta * delta) +
                                 " for delta=" + std::to_string(delta));
   }
 
@@ -608,8 +624,6 @@ vector<Edge> triangles_to_edges(const std::set<std::set<int>>& triangles) {
   }
   return triangles_to_edges(tri_vec);
 }
-
-static const vector<pair<int,int>>& get_coord_table(int delta);
 
 // Reconstruct triangulation faces from an edge list.
 // Finds all 3-cliques in the adjacency graph, but only keeps unit-area triangles
