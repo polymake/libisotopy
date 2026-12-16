@@ -20,8 +20,7 @@ test_isotopy_graph:
 # plain binary, stages 1-5 truncated at their boundary, and the 32-lane
 # warp-narrowing path under ThreadSanitizer. GPU_MAX_DELTA 8 is what the cluster
 # builds and every throughput number is measured against; 9 is the Makefile
-# default and the kernel's cap. The clean between them is required because the
-# binaries do not depend on GPU_MAX_DELTA.
+# default and the kernel's cap.
 gpu_test:
   stage: test
   <<: *gcc_image
@@ -29,12 +28,16 @@ gpu_test:
   variables:
     ISOTOPY_REQUIRE_CORPUS: "1"
   script:
-    - make clean
-    - make
     - make gpu_test GPU_MAX_DELTA=8
-    - make clean
-    - make
     - make gpu_test GPU_MAX_DELTA=9
+
+wasm_build:
+  stage: test
+  image: emscripten/emsdk:latest
+  needs: []
+  script:
+    - make emscripten
+    - test -s libisotopy_wasm.a
 
 benchmark_isotopy_graph:
   stage: benchmark

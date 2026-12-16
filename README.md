@@ -28,6 +28,8 @@ data at [dmg-lab/CombinatorialPatchworking](https://github.com/dmg-lab/Combinato
 - `Isotopy::Graph` — computes the real scheme of a patchwork and emits its
   Viro (Rohlin–Viro) notation.
 - Queries: `viro_notation()`, `even_regions()`, `odd_regions()`, `is_mcurve()`.
+- `Isotopy::Surface` — first version for patchworked surfaces in $\mathbb{RP}^3$:
+  regions, their nesting and $b_0$, from signs on $d\cdot\Delta_3$ and a tetrahedron list.
 
 ## Input format
 

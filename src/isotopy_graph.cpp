@@ -61,6 +61,9 @@ using std::out_of_range;
 
 namespace Isotopy {
 
+using UnionFind::find;
+using UnionFind::unite;
+
 void Graph::initialize(const vector<bool>& sign_vector) {
   if (delta > MAX_DELTA) {
     throw std::invalid_argument("delta=" + std::to_string(delta) + " exceeds MAX_DELTA=" + std::to_string(MAX_DELTA));

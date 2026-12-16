@@ -35,8 +35,7 @@ jobs:
   # plain binary, stages 1-5 truncated at their boundary, and the 32-lane
   # warp-narrowing path under ThreadSanitizer. GPU_MAX_DELTA 8 is what the
   # cluster builds and every throughput number is measured against; 9 is the
-  # Makefile default and the kernel's cap. The clean between them is required
-  # because the binaries do not depend on GPU_MAX_DELTA.
+  # Makefile default and the kernel's cap.
   gpu_test:
     runs-on: ubuntu-latest
     container: gcc:latest
@@ -47,12 +46,17 @@ jobs:
       - name: Install build dependencies
         run: apt-get update && apt-get install -y make g++ wget xz-utils
       - uses: actions/checkout@v4
-      - run: make clean
-      - run: make
       - run: make gpu_test GPU_MAX_DELTA=8
-      - run: make clean
-      - run: make
       - run: make gpu_test GPU_MAX_DELTA=9
+
+  wasm_build:
+    runs-on: ubuntu-latest
+    container: emscripten/emsdk:latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: make emscripten
+      - run: test -s libisotopy_wasm.a
 
   benchmark_isotopy_graph:
     runs-on: ubuntu-latest

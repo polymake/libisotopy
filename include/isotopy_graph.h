@@ -65,6 +65,42 @@ struct RegionTreeNode {
 static constexpr int MAX_VERTS = (MAX_DELTA + 1) * (MAX_DELTA + 2) / 2;
 static constexpr int MAX_TOTAL_VERTS = 2 * MAX_DELTA * MAX_DELTA + 2 * MAX_DELTA + 1;
 
+namespace UnionFind {
+
+template<typename T>
+inline int find(T& parent_array, int x) {
+  while (parent_array[x] != x) {
+    parent_array[x] = parent_array[parent_array[x]];
+    x = parent_array[x];
+  }
+  return x;
+}
+
+template<typename T>
+inline void unite(T& parent_array, int x, int y) {
+  int px = find(parent_array, x);
+  int py = find(parent_array, y);
+  if (px != py) parent_array[py] = px;
+}
+
+template<typename T, typename R>
+inline void unite(T& parent_array, R& rank_array, int x, int y) {
+  int px = find(parent_array, x);
+  int py = find(parent_array, y);
+  if (px != py) {
+    if (rank_array[px] < rank_array[py]) {
+      parent_array[px] = py;
+    } else if (rank_array[px] > rank_array[py]) {
+      parent_array[py] = px;
+    } else {
+      parent_array[py] = px;
+      rank_array[px]++;
+    }
+  }
+}
+
+}
+
 /**
  * @brief Represents an isotopy type as a graph and provides methods for isotopy type computation.
  *
@@ -336,38 +372,6 @@ private:
   void invalidate_cache();
   void apply_flip(const Edge& old_edge, const Edge& new_edge);
   void update_dcel(int hei, int tw, int u, int v, int w, int x);
-  // Union-find helpers templated to work with both array and vector
-  template<typename T>
-  static int find(T& parent_array, int x) {
-    while (parent_array[x] != x) {
-      parent_array[x] = parent_array[parent_array[x]];
-      x = parent_array[x];
-    }
-    return x;
-  }
-
-  template<typename T>
-  static void unite(T& parent_array, int x, int y) {
-    int px = find(parent_array, x);
-    int py = find(parent_array, y);
-    if (px != py) parent_array[py] = px;
-  }
-
-  template<typename T, typename R>
-  static void unite(T& parent_array, R& rank_array, int x, int y) {
-    int px = find(parent_array, x);
-    int py = find(parent_array, y);
-    if (px != py) {
-      if (rank_array[px] < rank_array[py]) {
-        parent_array[px] = py;
-      } else if (rank_array[px] > rank_array[py]) {
-        parent_array[py] = px;
-      } else {
-        parent_array[py] = px;
-        rank_array[px]++;
-      }
-    }
-  }
 };
 
 /**
