@@ -145,7 +145,7 @@ void Graph::initialize(const vector<bool>& sign_vector) {
 
   adjacency_edges.reserve(4 * ntriangles);
   for (int i = 0; i < ntotalverts; ++i) parent[i] = i;  // Initialize union-find: each vertex is its own parent
-  std::fill(rank.begin(), rank.begin() + ntotalverts, 0);  // Zero-initialize rank for used portion only
+  std::fill(rank.begin(), rank.begin() + ntotalverts, -1);  // -1 marks vertices absent from the input; active roots start at rank 0
 }
 
 static const vector<pair<int,int>>& get_coord_table(int delta);
@@ -177,6 +177,9 @@ void Graph::process_triangles(const vector<Triangle>& triangles) {
       int qv0 = quad_idxs[v0][q];
       int qv1 = quad_idxs[v1][q];
       int qv2 = quad_idxs[v2][q];
+      if (rank[qv0] == -1) rank[qv0] = 0;
+      if (rank[qv1] == -1) rank[qv1] = 0;
+      if (rank[qv2] == -1) rank[qv2] = 0;
 
       bool s0 = polarisation[qv0];
       bool s1 = polarisation[qv1];
@@ -220,6 +223,8 @@ void Graph::process_edges(const vector<Edge>& edges) {
     for (int q = 0; q < 4; ++q) {
       int qv0 = quad_idxs[v0][q];
       int qv1 = quad_idxs[v1][q];
+      if (rank[qv0] == -1) rank[qv0] = 0;
+      if (rank[qv1] == -1) rank[qv1] = 0;
 
       if (polarisation[qv0] == polarisation[qv1]) {
         unite(parent, rank, qv0, qv1);
@@ -268,6 +273,7 @@ void Graph::connected_components() {
   ncomponents = 0;
 
   for (int i = 0; i < ntotalverts; ++i) {
+    if (rank[i] == -1) continue;
     int representative = find(parent, i);
 
     if (component[representative] == -1) {
@@ -307,7 +313,7 @@ void Graph::isotopy_type() {
   if (delta_even) {
     // Even degree: merge regions AND find root via bipartiteness check
     for (const auto& [pt1, pt2] : antipodal_partner) {
-      if (parent[pt1] == -1 || parent[pt2] == -1) continue;
+      if (rank[pt1] == -1 || rank[pt2] == -1) continue;
 
       int root1 = find(parent, pt1);
       int root2 = find(parent, pt2);
@@ -342,7 +348,7 @@ void Graph::isotopy_type() {
   } else {
     // Odd degree: only merge regions (root found later)
     for (const auto& [pt1, pt2] : antipodal_partner) {
-      if (parent[pt1] == -1 || parent[pt2] == -1) continue;
+      if (rank[pt1] == -1 || rank[pt2] == -1) continue;
 
       int root1 = find(parent, pt1);
       int root2 = find(parent, pt2);
@@ -1007,7 +1013,7 @@ void Graph::invalidate_cache() {
   // so we must re-run it here rather than leaving parent in identity state.
   component_edges.clear();
   adjacency_edges.clear();
-  for (int i = 0; i < ntotalverts; ++i) { parent[i] = i; rank[i] = 0; }
+  for (int i = 0; i < ntotalverts; ++i) { parent[i] = i; rank[i] = -1; }
   if (!tri_list.empty()) process_triangles(tri_list);
   // Reset result caches
   components_computed = false;

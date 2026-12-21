@@ -125,7 +125,7 @@ struct Graph {
 
   // Connected component information
   array<int, MAX_TOTAL_VERTS> parent; ///< Union-find parent array for component construction (initialized in initialize())
-  array<int, MAX_TOTAL_VERTS> rank;   ///< Union-find rank array for union-by-rank optimization (initialized in initialize())
+  array<int, MAX_TOTAL_VERTS> rank;   ///< Union-find rank; -1 marks unused vertices, nonnegative values mark active vertices.
   int root = -1; ///< Root component index.
   array<int, MAX_TOTAL_VERTS> component; ///< component[i] gives the component index of vertex i. (initialized in connected_components())
   bool components_computed = false; ///< Guard for connected_components() idempotency (replaces component.empty() check)
@@ -208,6 +208,7 @@ struct Graph {
    *
    * Must be called after initialize(). Classifies edges as same-sign
    * (component edges) or different-sign (adjacency edges) across all quadrants.
+   * Lattice points not incident to an input edge are ignored together with their signs.
    *
    * @param edges The list of edges, each represented as a pair of vertex indices.
    */
