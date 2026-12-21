@@ -1075,6 +1075,26 @@ TEST_CASE("Non-unimodular: signs of unused lattice points are ignored", "[isotop
   }
 }
 
+TEST_CASE("Non-unimodular: unused lattice points do not create regions", "[isotopy][nonunimodular]") {
+  const int delta = 2;
+  const std::vector<Isotopy::Triangle> triangles = {{0, 2, 5}};
+  const std::vector<bool> signs(Isotopy::num_vertices(delta), true);
+  const auto flipped = flip_unused(signs, triangles);
+
+  for (const auto& sign_vector : {signs, flipped}) {
+    Isotopy::Graph from_triangles(delta, sign_vector, triangles);
+    from_triangles.isotopy_type();
+    REQUIRE(from_triangles.region_count == 1);
+    REQUIRE(from_triangles.region_adjacency.size() == 1);
+    REQUIRE(from_triangles.region_adjacency[0].empty());
+
+    Isotopy::Graph from_edges(delta, sign_vector, Isotopy::triangles_to_edges(triangles));
+    from_edges.isotopy_type();
+    REQUIRE(from_edges.region_count == from_triangles.region_count);
+    REQUIRE(from_edges.region_adjacency == from_triangles.region_adjacency);
+  }
+}
+
 TEST_CASE("Non-unimodular: scaling by an odd factor preserves the isotopy type", "[isotopy][nonunimodular]") {
   std::mt19937 rng(20261204);
   std::bernoulli_distribution coin(0.5);
